@@ -143,3 +143,8 @@ html.arriving #intro { visibility: hidden; }
   #intro h1 { font-size: 28px; }
   #intro ul { font-size: 13px; padding: 11px 13px; gap: 5px; }
 }
+
+/* 산타와 이야기 — 산타 말 + 대답 단추 */
+#panel .talk-q { margin-top: 7px; font-size: 13px; color: #b82a2a; font-weight: 700; line-height: 1.45; }
+#panel .actions button.talk { background: #fff8e6; border-color: rgba(214, 160, 40, .5); font-weight: 600; }
+#panel .actions button.talk:hover { background: #ffefc4; }

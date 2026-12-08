@@ -3641,7 +3641,7 @@
     const air = u.airAmt;
     if (u.pose === 'sit') rootY = -0.3;
     if (u.pose === 'crouch') { rootY = -0.52; upperRx += 0.18; }
-    let waveAmt = 0, bowAmt = 0, danceAmt = 0, throwAmt = 0, throwT = 0, cheerAmt = 0, joyAmt = 0, hop = 0, reachAmt = 0, hangAmt = 0, pressAmt = 0, pressT = 0;
+    let clapAmt = 0, waveAmt = 0, bowAmt = 0, danceAmt = 0, throwAmt = 0, throwT = 0, cheerAmt = 0, joyAmt = 0, hop = 0, reachAmt = 0, hangAmt = 0, pressAmt = 0, pressT = 0;
     if (u.gesture) {
       u.gesture.t += dt;
       const dur = u.gesture.dur || 2.2, gt = u.gesture.t;
@@ -3651,6 +3651,7 @@
       if (u.gesture.type === 'wave') waveAmt = env;
       if (u.gesture.type === 'dance') danceAmt = env;
       if (u.gesture.type === 'cheer') cheerAmt = env;
+      if (u.gesture.type === 'clap') clapAmt = env;
       if (u.gesture.type === 'press') { pressAmt = env; pressT = gt; upperRx += 0.4 * pressAmt; }
       if (u.gesture.type === 'hang') { hangAmt = env; upperRx += 0.18 * hangAmt; }
       if (u.gesture.type === 'reach') { reachAmt = Math.sin(Math.min(1, gt / dur) * Math.PI); upperRx += 0.45 * reachAmt; }
@@ -3724,6 +3725,7 @@
         rx = lerp(rx, -0.35, danceAmt);
         er = lerp(er, -1.0 + up * 0.7, danceAmt);
       }
+      if (clapAmt > 0.02) { const op = Math.abs(Math.sin(u.t * 8.2)); rx = lerp(rx, -1.15, clapAmt); rz = lerp(rz, sgn * (-0.32 + 0.3 * op), clapAmt); er = lerp(er, -0.55, clapAmt); }   // 가슴 앞에서 짝짝
       if (cheerAmt > 0.02) { rz = lerp(rz, sgn * 2.6, cheerAmt); rx = lerp(rx, -0.2, cheerAmt); er = lerp(er, -0.15, cheerAmt); }
       if (throwAmt > 0.02 && i === 1) {
         const bk = smooth(0, 0.3, throwT), fw = smooth(0.3, 0.5, throwT);
@@ -4542,21 +4544,167 @@
     setTimeout(() => jingle(8, 0.05), 1000);
     for (const d of SL.deer) d.userData.excite = 2.2;
   }
+  // ---- 산타와 이야기 — 산타가 말을 걸면 패널에 대답 단추가 뜨고, 고른 대답에 따라 내 몸짓 · 산타 대답이 달라집니다
+  // 대답: [단추 글, 내가 하는 말, 내 몸짓, 산타 대답들, 산타 몸짓, 다음에 할 일]
+  const TALKS = {
+    xmas: { q: '허허허, 메리 크리스마스!', replies: [
+      ['🎄 메리 크리스마스!', '메리 크리스마스, 산타 할아버지!', 'wave', ['허허, 즐거운 성탄 보내렴!', '너에게도 기쁜 일이 가득하길!'], 'wave'],
+      ['🙇 안녕하세요!', '안녕하세요, 반가워요!', 'bow', ['그래그래, 나도 반갑단다!', '오늘 마을 구경은 즐거웠니?'], 'bow'],
+      ['🤗 보고 싶었어요', '할아버지 보고 싶었어요!', 'joy', ['허허허, 나도 보고 싶었단다!', '이렇게 와 주니 내 마음이 따뜻하구나'], 'cheer'],
+    ] },
+    good: { q: '올해도 착하게 지냈구나!', replies: [
+      ['😊 네, 열심히 지냈어요!', '네! 올해 열심히 지냈어요', 'cheer', ['그럴 줄 알았단다! 정말 장하구나', '수고 많았다, 푹 쉬다 가렴'], 'cheer'],
+      ['🤭 사실 조금 말썽도…', '사실… 말썽도 조금 부렸어요', 'bow', ['허허, 괜찮단다. 솔직하게 말해 줘서 고맙구나', '누구나 그럴 때가 있지. 내년엔 더 빛날 거란다'], 'wave'],
+      ['🙏 고맙습니다', '알아봐 주셔서 고맙습니다', 'bow', ['내가 더 고맙단다, 허허', '네 덕분에 마을이 더 환해졌단다'], 'bow'],
+    ] },
+    deer: { q: '루돌프들이 출발 준비 중이란다', replies: [
+      ['🛷 저도 타 봐도 돼요?', '저도 썰매 타 봐도 돼요?', 'joy', ['물론이지! 자, 썰매에 앉으렴'], 'wave', 'sit'],
+      ['🦌 루돌프 귀여워요!', '루돌프 정말 귀여워요!', 'cheer', ['허허, 루돌프가 들으면 코가 더 빨개지겠구나', '루돌프도 네가 마음에 드는 모양이야'], 'cheer', 'deer'],
+      ['🔔 방울 흔들어 볼게요', '제가 방울 흔들어 볼게요!', 'wave', ['좋지! 크게 흔들어 보렴'], 'wave', 'bell'],
+    ] },
+    gift: { q: '선물은 공방에 많이 있단다, 허허', replies: [
+      ['🎁 받으러 갈게요!', '선물 받으러 가 볼게요!', 'joy', ['그래, 공방 안 받침대에서 마음에 드는 걸 고르렴', '어떤 선물이 기다릴지 궁금하구나!'], 'wave'],
+      ['🙏 감사합니다', '정말 감사합니다!', 'bow', ['천만에! 네가 웃으면 그게 내 선물이란다'], 'bow'],
+      ['💝 할아버지 선물은요?', '할아버지 선물은 누가 줘요?', 'wave', ['허허허! 너희들 웃음이 내 선물이지', '그런 말을 해 주다니, 벌써 선물 받았구나'], 'cheer'],
+    ] },
+    ride: { q: '어서 오렴! 하늘은 어땠니?', replies: [
+      ['🤩 재밌었어요!', '정말 재밌었어요!', 'cheer', ['허허허, 그렇게 좋았다니 나도 신이 나는구나!', '루돌프들도 너를 태워서 신났단다!'], 'cheer'],
+      ['🙏 감사합니다', '태워 주셔서 감사합니다!', 'bow', ['천만에! 언제든 또 오렴', '고맙긴, 함께 날아서 나도 즐거웠단다'], 'bow'],
+      ['👍 최고예요!', '최고예요, 산타 할아버지!', 'clap', ['허허, 최고라니! 루돌프들한테 꼭 전해 주마', '네가 최고의 손님이었단다!'], 'cheer'],
+      ['🔁 한 번 더 타고 싶어요', '한 번 더 타고 싶어요!', 'cheer', ['좋지! 꽉 잡으렴, 다시 출발이다!'], 'wave', 'again'],
+      ['😅 조금 무서웠어요', '조금… 무서웠어요', 'bow', ['허허, 처음엔 다 그렇단다. 잘 견뎠구나', '다음엔 더 살살 날아 주마, 걱정 마렴'], 'wave'],
+    ] },
+  };
+  const GREET_KEYS = ['xmas', 'good', 'deer', 'gift'];
+  let santaTalk = null, lastGreet = null, talkTimer = 0;
+  // 산타 말풍선이 화면에서 내 이름표 · 말풍선과 겹치면 겹치지 않을 만큼 위로 올림 (썰매에 앉으면 내가 산타 바로 앞에 겹쳐 보임)
+  const scrA = new THREE.Vector3(), scrB = new THREE.Vector3();
+  function scrRect(sp, out) {
+    sp.getWorldPosition(scrA);
+    sp.getWorldScale(scrB);
+    const dist = scrA.distanceTo(camera.position);
+    scrA.project(camera);
+    if (scrA.z > 1) return null;
+    const ppu = innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * dist);   // 1m 가 몇 픽셀인지
+    const hw = scrB.x * ppu / 2, hh = scrB.y * ppu / 2;
+    const cx = (scrA.x + 1) / 2 * innerWidth + (0.5 - sp.center.x) * hw * 2, cy = (1 - scrA.y) / 2 * innerHeight;
+    out.l = cx - hw; out.r = cx + hw; out.t = cy - hh; out.b = cy + hh;
+    return out;
+  }
+  const rS = {}, rF = {}, rH = {};
+  // 내 머리 ~ 이름표 자리 (말풍선이 얼굴 · 모자를 가리지 않게)
+  function headRect(out) {
+    const lb = player.userData.label;
+    if (!lb || !scrRect(lb, out)) return null;
+    scrA.set(player.position.x, player.position.y + 1.25, player.position.z).project(camera);
+    out.b = Math.max(out.b, (1 - scrA.y) / 2 * innerHeight);
+    const cx = (out.l + out.r) / 2, hw = Math.max((out.r - out.l) / 2, 40);
+    out.l = cx - hw; out.r = cx + hw;
+    return out;
+  }
+  // 말풍선이 화면 양옆 밖으로 나가면 글자가 잘림 → 기준점(center.x)을 옮겨 화면 안으로
+  function keepOnScreen(sp) {
+    sp.center.x = 0.5;
+    sp.updateMatrixWorld(true);
+    if (!scrRect(sp, rF)) return;
+    const w = rF.r - rF.l, M = 8, MR = innerWidth <= 760 ? 58 : 8;   // 휴대폰은 오른쪽에 동그란 단추 줄이 있음
+    let dx = 0;
+    if (w > innerWidth - M - MR) dx = (rF.l + rF.r) / 2 - (innerWidth + M - MR) / 2;
+    else if (rF.r > innerWidth - MR) dx = rF.r - (innerWidth - MR);
+    else if (rF.l < M) dx = rF.l - M;
+    sp.center.x = 0.5 + dx / w;
+  }
+  function unstackSanta(dt) {
+    if (player.userData.bubble) keepOnScreen(player.userData.bubble);
+    const sb = santa.userData.bubble;
+    if (!sb) return;
+    keepOnScreen(sb);
+    const fixed = player.visible ? [player.userData.bubble, 'head'].filter((x) => x && (x === 'head' || x.parent)) : [];
+    let want = 0;
+    if (fixed.length) {
+      const sc = santa.scale.y || 1;
+      for (let step = 0; step <= 30; step++) {
+        sb.position.y = sb.userData.baseY + step * 0.12 / sc;
+        sb.updateMatrixWorld(true);
+        if (!scrRect(sb, rS)) break;
+        let hit = false;
+        for (const f of fixed) {
+          let r;
+          if (f === 'head') { player.userData.label.updateMatrixWorld(true); r = headRect(rH); }
+          else { f.updateMatrixWorld(true); r = scrRect(f, rF); }
+          if (!r) continue;
+          if (rS.l < r.r + 6 && rS.r > r.l - 6 && rS.t < r.b + 4 && rS.b > r.t - 4) { hit = true; break; }
+        }
+        if (!hit) { want = step * 0.12 / sc; break; }
+        want = step * 0.12 / sc;
+      }
+    }
+    // 처음 뜰 때는 바로 그 자리, 그 뒤엔 카메라가 움직여도 부드럽게 따라감
+    sb.userData.lift = sb.userData.placed ? lerp(sb.userData.lift, want, Math.min(1, dt * 8)) : want;
+    sb.userData.placed = true;
+    sb.position.y = sb.userData.baseY + sb.userData.lift;
+  }
+  // 둘이 번갈아 말할 때 말풍선이 겹치지 않게 — 상대가 말하면 앞 말풍선은 내림
+  function hush(av) { const u = av.userData; if (u.bubble) { av.remove(u.bubble); u.bubble = null; } }
+  function santaAsk(key) {
+    const tk = TALKS[key];
+    hush(player);
+    santaTalk = { key, q: tk.q, replies: tk.replies };
+    santa.userData.gesture = { type: key === 'ride' ? 'cheer' : 'wave', t: 0, dur: 2.4 };
+    santa.userData.lookT = 20;
+    sayBubble(santa, tk.q);
+    clearTimeout(talkTimer);
+    talkTimer = setTimeout(() => { santaTalk = null; refreshPanel(true); }, 25000);   // 대답 안 하고 두면 25초 뒤 단추 정리
+    refreshPanel(true);
+  }
+  function replySanta(r) {
+    const [, say, myG, answers, santaG, next] = r;
+    santaTalk = null;
+    clearTimeout(talkTimer);
+    const sit = !!sitting;
+    // 앉아 있을 땐 껑충 뛰기(joy) 대신 두 팔 들기
+    player.userData.gesture = { type: sit && myG === 'joy' ? 'cheer' : myG, t: 0, dur: myG === 'bow' ? 1.6 : 2.2 };
+    if (!sit) faceTo(player, santa.position);
+    hush(santa);
+    sayBubble(player, say);
+    if (myG === 'clap') clapSound();
+    refreshPanel(true);
+    setTimeout(() => {
+      santa.rotation.y = Math.atan2(player.position.x - santa.position.x, player.position.z - santa.position.z);
+      santa.userData.gesture = { type: santaG, t: 0, dur: santaG === 'bow' ? 1.6 : 2.4 };
+      santa.userData.lookT = 5;
+      hush(player);
+      sayBubble(santa, pick(answers));
+      jingle(4, 0.04);
+      setTimeout(() => {
+        if (next === 'sit' && !sitting) sitSleigh();
+        if (next === 'bell') ringBell();
+        if (next === 'deer') { for (const d of SL.deer) d.userData.excite = 2.2; jingle(6, 0.05); }
+        if (next === 'again' && sitting === 'sleigh') startRide();
+      }, next === 'again' ? 1600 : 900);
+    }, 1300);
+  }
   function greetSanta() {
-    // 산타 앞(산타가 바라보는 쪽 1.7m)으로 걸어가서 서로 마주 보고 인사
+    // 산타 앞(산타가 바라보는 쪽 1.7m)으로 걸어가서 내가 먼저 손 흔들며 인사 → 산타가 말을 걸고 → 대답 고르기
     const hy = santa.userData.home;
     const front = new THREE.Vector3(santa.position.x + Math.sin(hy) * 1.7, 0, santa.position.z + Math.cos(hy) * 1.7);
     pushOut(front);
     walkThen(front, () => {
-      santa.userData.gesture = { type: 'wave', t: 0, dur: 2.6 };
       santa.rotation.y = Math.atan2(player.position.x - santa.position.x, player.position.z - santa.position.z);
       santa.userData.lookT = 4;
       faceTo(player, santa.position);
       faceCam(1.35, 6, 0.22);
-      player.userData.gesture = { type: 'bow', t: 0, dur: 1.6 };
-      sayBubble(santa, pick(['허허허, 메리 크리스마스!', '올해도 착하게 지냈구나!', '루돌프들이 출발 준비 중이란다', '선물은 공방에 많이 있단다, 허허']));
+      player.userData.gesture = { type: 'wave', t: 0, dur: 2.0 };
+      sayBubble(player, pick(['안녕하세요, 산타 할아버지!', '산타 할아버지, 안녕하세요!', '메리 크리스마스!']));
       jingle(5, 0.05);
+      let key;
+      do key = pick(GREET_KEYS); while (key === lastGreet);
+      lastGreet = key;
+      setTimeout(() => santaAsk(key), 1100);
     });
+  }
+  function clapSound() {
+    for (let i = 0; i < 5; i++) noiseHit({ freq: 1600, q: 0.7, vol: 0.07, dur: 0.06, when: 0.15 + i * 0.38 });   // 짝짝짝
   }
 
   // 가게 앞까지 걸어간 뒤에 할 일 (도착하면 실행, 다른 데로 움직이면 취소)
@@ -5038,11 +5186,17 @@
       sitting = 'sleigh';
       player.position.set(SL.seat.x, SL.seatY - 0.42, SL.seat.z);
       player.rotation.y = targetYaw = SL.seatRy;
-      sayBubble(santa, '어서 오렴! 하늘은 어땠니?');
       stopSong();
+      yawGoal = null;
+      {
+        // 시점 — 썰매 앞쪽 조금 높이서 (산타 반대쪽으로 약간 비켜): 내 얼굴과 산타 옆얼굴이 화면에 나란히, 순록은 아래로
+        const S = Math.atan2(santa.position.x - player.position.x, santa.position.z - player.position.z);
+        const F = SL.seatRy;
+        lookFrom(F - Math.atan2(Math.sin(S - F), Math.cos(S - F)) * 0.45, 0.32, 7);
+      }
+      setTimeout(() => { if (sitting === 'sleigh' && !ride) santaAsk('ride'); }, 700);
       jingle(8, 0.06);
       toast('🛷 무사히 도착! 즐거운 비행이었어요');
-      yawGoal = null;
       for (const d of SL.deer) d.userData.excite = 0;
       refreshPanel(true);
       return;
@@ -5076,7 +5230,8 @@
     const u = av.userData;
     if (u.bubble) { av.remove(u.bubble); }
     const b = makeLabel(text, { size: 34, scale: 0.6, bg: 'rgba(255,255,255,.95)' });
-    b.position.y = (u.label ? 2.62 : 2.35);
+    b.position.y = b.userData.baseY = (u.label ? 2.62 : 2.35);
+    b.userData.lift = 0;
     av.add(b);
     u.bubble = b;
     bubbles.push({ av, b, t: 0 });
@@ -5114,6 +5269,7 @@
       snowMan.stage < 5 ? [`☃️ 눈 굴리기 — ${SNOW_STEPS[snowMan.stage]} (${snowMan.stage}/5)`, rollSnow] : ['🔄 새 눈사람 만들기', resetSnowman],
       ['❄️ 눈 뿌리기', () => throwSnowball(player)],
     ];
+    if (p.id === 'sleigh' && santaTalk && sitting !== 'ride') return santaTalk.replies.map((r) => [r[0], () => replySanta(r), false, 'talk']);
     if (p.id === 'sleigh' && sitting === 'ride') return [[`📷 시점 바꾸기 (지금: ${RIDE_CAMS[rideCam]})`, cycleRideCam]];
     if (p.id === 'sleigh') return sitting === 'sleigh'
       ? [['🌟 한 바퀴 날아 보기', startRide], ['🔔 방울 흔들기', ringBell], ['🙋 일어나기', standUp]]
@@ -5144,10 +5300,14 @@
     const info = infoFor(curPlace);
     if (info) { const i = document.createElement('div'); i.className = 'info'; i.textContent = info; el.append(i); }
     const box = document.createElement('div'); box.className = 'actions';
-    for (const [label, fn, on] of actionsFor(curPlace)) {
+    if (curPlace.id === 'sleigh' && santaTalk && sitting !== 'ride') {
+      const q = document.createElement('div'); q.className = 'talk-q'; q.textContent = `🎅 “${santaTalk.q}” — 대답해 보세요`; el.append(q);
+    }
+    for (const [label, fn, on, cls] of actionsFor(curPlace)) {
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = label;
       if (on) b.classList.add('on');
+      if (cls) b.classList.add(cls);
       b.onclick = () => { ensureAudio(); fn(); };
       box.append(b);
     }
@@ -5739,6 +5899,7 @@
       b.t += dt;
       if (b.t > 4.5) { b.av.remove(b.b); if (b.av.userData.bubble === b.b) b.av.userData.bubble = null; bubbles.splice(i, 1); }
     }
+    unstackSanta(dt);
     for (const c of clouds) { c.userData.a += dt * 0.004; c.position.x = Math.cos(c.userData.a) * c.userData.r; c.position.z = Math.sin(c.userData.a) * c.userData.r; }
 
     updateGift(dt);
